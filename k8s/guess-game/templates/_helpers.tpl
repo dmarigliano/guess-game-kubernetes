@@ -9,5 +9,5 @@ app.kubernetes.io/component: {{ .component }}
 {{- end -}}
 
 {{- define "guess.image" -}}
-{{- printf "%s/guess-game-%s:%s" .root.Values.images.namespace .component .root.Values.images.tag | quote -}}
+{{- index .root.Values.images .component | quote -}}
 {{- end -}}

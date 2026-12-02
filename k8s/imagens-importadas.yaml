@@ -1,0 +1,4 @@
+images:
+  frontend: guess-game.invalid/unidade-i/guess-game-frontend:1.1.0
+  backend: guess-game.invalid/unidade-i/guess-game-backend:1.1.0
+  postgres: guess-game.invalid/unidade-i/guess-game-postgres:1.1.0

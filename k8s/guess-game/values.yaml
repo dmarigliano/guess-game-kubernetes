@@ -1,6 +1,7 @@
 images:
-  namespace: guess-game.invalid/unidade-i
-  tag: "1.1.0"
+  frontend: docker.io/dmarigliano/dockeridaluno:frontend-1.1.0
+  backend: docker.io/dmarigliano/dockeridaluno:backend-1.1.0
+  postgres: docker.io/dmarigliano/dockeridaluno:postgres-1.1.0
 backend:
   autoscaling:
     minReplicas: 2

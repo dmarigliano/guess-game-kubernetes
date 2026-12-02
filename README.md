@@ -4,7 +4,7 @@ Entrega de Kubernetes a partir do [jogo da Unidade I em Docker Compose](https://
 
 ## Rodar no k3d da OVA
 
-Use o terminal da [máquina do curso](https://storage.googleapis.com/iec-containers-orquestration/iec-containers.zip) ou um ambiente local com Docker em execução, k3d 5, kubectl, Helm 3, Git e curl. A instalação abaixo cria um cluster de um nó e requer internet. Os pacotes de imagens atendem Linux AMD64 (OVA x86-64) e ARM64. Na OVA, execute também o navegador e os comandos de verificação dentro da VM.
+Use o terminal da [máquina do curso](https://storage.googleapis.com/iec-containers-orquestration/iec-containers.zip) ou um ambiente local com Docker em execução, k3d 5, kubectl, Helm 3, Git e curl. A instalação abaixo cria um cluster de um nó e requer internet. As três imagens do Docker Hub atendem Linux AMD64 (OVA x86-64) e ARM64. Na OVA, execute também o navegador e os comandos de verificação dentro da VM.
 
 **1. Verifique as ferramentas e clone a entrega.**
 
@@ -45,10 +45,9 @@ kubectl -n kube-system rollout status deployment/metrics-server --timeout=5m
 kubectl wait --for=condition=Available apiservice/v1beta1.metrics.k8s.io --timeout=3m
 ```
 
-**3. Carregue as imagens prontas e instale o Chart.** O script baixa o pacote da release para a arquitetura do nó, confere o SHA-256 versionado no Git e importa frontend, backend e banco diretamente no k3d. A instalação usa esses binários. A publicação no Docker Hub do aluno está pendente.
+**3. Instale o Chart e teste uma partida.** O k3d baixa as três imagens públicas do [Docker Hub do aluno](https://hub.docker.com/r/dmarigliano/dockeridaluno/tags). As tags são `frontend-1.1.0`, `backend-1.1.0` e `postgres-1.1.0`. Basta clonar o Git e instalar o Chart. O avaliador pode executar o roteiro sem login no Docker Hub e sem etapa de build.
 
 ```sh
-./k8s/importar-imagens.sh guess-entrega
 helm upgrade --install jogo ./k8s/guess-game -n jogo --create-namespace --wait --timeout 8m
 helm test jogo -n jogo
 kubectl -n jogo logs job/jogo-teste
@@ -114,6 +113,17 @@ kubectl -n jogo wait --for=condition=Ready pod -l app.kubernetes.io/component=ba
 Volte ao **Breaker** e tente a palavra correta com o mesmo ID. O PVC é remontado no novo pod. Para pausar preservando o laboratório, interrompa o port-forward com Ctrl+C e execute `k3d cluster stop guess-entrega`. Para continuar, use `k3d cluster start guess-entrega` e repita o port-forward.
 
 Para apagar a entrega e as partidas, execute `helm uninstall jogo -n jogo`. Isso remove também o PVC. Para excluir o cluster de laboratório, use `k3d cluster delete guess-entrega`.
+
+## Imagens pré-compiladas para importação local
+
+A [release 1.1.0](https://github.com/dmarigliano/guess-game-kubernetes/releases/tag/v1.1.0) também contém as mesmas três imagens em um pacote por arquitetura. Se o acesso ao Docker Hub estiver limitado na rede da OVA, com o cluster já criado execute o roteiro alternativo abaixo no lugar da instalação do passo 3. O script verifica o SHA-256 e o arquivo de valores seleciona as referências importadas.
+
+```sh
+./k8s/importar-imagens.sh guess-entrega
+helm upgrade --install jogo ./k8s/guess-game -n jogo --create-namespace \
+  -f k8s/imagens-importadas.yaml --wait --timeout 8m
+helm test jogo -n jogo
+```
 
 ## Referências
 
