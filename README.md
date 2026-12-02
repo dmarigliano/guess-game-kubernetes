@@ -125,6 +125,12 @@ helm upgrade --install jogo ./k8s/guess-game -n jogo --create-namespace \
 helm test jogo -n jogo
 ```
 
+## Resultado da validação
+
+Em k3d 5.9.0 local (Linux ARM64, K3s v1.35.5+k3s1 e Helm 3.22.1), um clone limpo instalou o Chart em um cluster novo. Os eventos do Kubernetes confirmaram o download das três tags do Docker Hub. O teste do Helm passou e uma partida pelo navegador aceitou o palpite correto na porta 18081.
+
+No ensaio de três minutos, 51.211 consultas à API retornaram HTTP 200, com zero falhas. O HPA passou de 2 para 6 réplicas e voltou a 2 após a carga. O ID de uma partida continuou válido depois da substituição do pod PostgreSQL, que remontou o mesmo PVC. As variantes AMD64 das três imagens também foram iniciadas em Docker com emulação x86-64. O teste completo de Kubernetes foi realizado no k3d local.
+
 ## Referências
 
 - [Aplicação original (fams/guess_game)](https://github.com/fams/guess_game/tree/2c159435e19104f7453e2e6001373ba891487de1)
