@@ -1,0 +1,36 @@
+{{- $labels := include "guess.labels" (dict "root" . "component" "frontend") -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "guess.name" . }}-frontend
+  labels: {{- $labels | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- $labels | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- $labels | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: frontend
+          image: {{ include "guess.image" (dict "root" . "component" "frontend") }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: BACKEND_HOST
+              value: {{ include "guess.name" . }}-backend
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /index.html
+              port: http
+          resources:
+            requests:
+              cpu: 20m
+              memory: 16Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi

@@ -1,0 +1,51 @@
+{{- $labels := include "guess.labels" (dict "root" . "component" "backend") -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "guess.name" . }}-backend
+  labels: {{- $labels | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- $labels | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- $labels | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+        - name: aguardar-postgres
+          image: {{ include "guess.image" (dict "root" . "component" "postgres") }}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-ec"]
+          args:
+            - until pg_isready -q -t 2 -h {{ include "guess.name" . }}-postgres -U guess_game -d guess_game; do sleep 2; done
+      containers:
+        - name: backend
+          image: {{ include "guess.image" (dict "root" . "component" "backend") }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 5000
+          env:
+            - name: FLASK_DB_TYPE
+              value: postgres
+            - name: FLASK_DB_HOST
+              value: {{ include "guess.name" . }}-postgres
+            - name: FLASK_DB_NAME
+              value: guess_game
+            - name: FLASK_DB_USER
+              value: guess_game
+            - name: FLASK_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "guess.name" . }}-postgres
+                  key: password
+            - name: PGCONNECT_TIMEOUT
+              value: "3"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources: {{- toYaml .Values.backend.resources | nindent 12 }}

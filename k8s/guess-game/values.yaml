@@ -1,0 +1,17 @@
+images:
+  namespace: guess-game.invalid/unidade-i
+  tag: "1.1.0"
+backend:
+  autoscaling:
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPU: 60
+  resources:
+    requests:
+      cpu: 100m
+      memory: 96Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+postgres:
+  storage: 1Gi

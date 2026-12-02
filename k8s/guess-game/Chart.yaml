@@ -1,0 +1,7 @@
+apiVersion: v2
+name: guess-game
+description: Jogo de adivinhação da Unidade I com frontend React, API Flask e PostgreSQL.
+type: application
+version: 1.0.0
+appVersion: "1.1.0"
+kubeVersion: ">=1.23.0-0"

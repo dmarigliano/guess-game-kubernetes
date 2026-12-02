@@ -1,0 +1,42 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "guess.name" . }}-teste
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 60
+      automountServiceAccountToken: false
+      containers:
+        - name: partida
+          image: {{ include "guess.image" (dict "root" . "component" "backend") }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: FRONTEND
+              value: http://{{ include "guess.name" . }}-frontend
+          command: ["python", "-c"]
+          args:
+            - |
+              import json
+              import os
+              from urllib.request import Request, urlopen
+
+              base = os.environ["FRONTEND"]
+              def post(path, payload):
+                  req = Request(base + path, data=json.dumps(payload).encode(),
+                                headers={"Content-Type": "application/json"})
+                  with urlopen(req, timeout=10) as response:
+                      return json.load(response)
+
+              with urlopen(base + "/", timeout=10) as page:
+                  assert b'id="root"' in page.read(), "React ausente"
+              partida = post("/api/create", {"password": "nuvem"})["game_id"]
+              assert post("/api/guess/" + partida, {"guess": "sol"})["result"].startswith("Incorrect")
+              assert post("/api/guess/" + partida, {"guess": "nuvem"})["result"] == "Correct"
+              print("Frontend, API e partida validados.")

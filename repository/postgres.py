@@ -42,4 +42,4 @@ class PostgresRepository(Repository):
         if result:
             game_id, password, attempts = result
             return {"password": password, "attempts": attempts}
-        return None
+        raise KeyError(game_id)
