@@ -42,7 +42,8 @@ jobs:
         run: |
           helm lint ./k8s/guess-game
           helm upgrade --install jogo ./k8s/guess-game -n jogo --create-namespace --wait --timeout 8m
-          helm test jogo -n jogo --logs
+          helm test jogo -n jogo
+          kubectl -n jogo logs job/jogo-teste
           kubectl -n jogo get deploy,sts,svc,pvc,hpa
           kubectl -n jogo get pods -o custom-columns='POD:.metadata.name,IMAGENS:.spec.containers[*].image'
       - name: Verificar o acesso pelo frontend e a persistência do mesmo ID
@@ -54,6 +55,9 @@ jobs:
           echo "Partida $jogo criada pelo frontend"
           curl -fsS --json '{"guess":"sol"}' "$api/guess/$jogo" | jq -e '.result == "Incorrect. Guess is too short"'
           curl -fsS --json '{"guess":"nuvem"}' "$api/guess/$jogo" | jq -e '.result == "Correct"'
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --json '{"guess":"sol"}' "$api/guess/inexistente")
+          echo "ID inexistente, HTTP $status"
+          test "$status" = 404
           uid() { kubectl -n jogo get "$1" -o jsonpath='{.metadata.uid}'; }
           pod=$(uid pod/jogo-postgres-0)
           volume=$(uid pvc/jogo-postgres-data)
@@ -71,6 +75,7 @@ jobs:
           npx --no-install cypress run --config baseUrl=http://127.0.0.1:18081 --spec cypress/e2e/fulltest.cy.ts
       - name: Medir a escala do backend durante consultas de saúde
         run: |
+          curl -fsS http://127.0.0.1:18081/api/health | jq -e '.status == "ok"'
           kubectl -n jogo get hpa jogo-backend
           python3 k8s/testes/carga.py &
           carga=$!
