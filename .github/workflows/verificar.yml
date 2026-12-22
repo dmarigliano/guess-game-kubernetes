@@ -1,0 +1,96 @@
+name: Verificar a entrega
+on:
+  push:
+    branches: [revisao-tecnica]
+    paths-ignore: ["**.md"]
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Preparar k3d e Helm no executor Linux AMD64
+        run: |
+          cd "$RUNNER_TEMP"
+          mkdir -p bin
+          curl -fsSL --retry 3 https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64 -o bin/k3d
+          curl -fsSL --retry 3 https://get.helm.sh/helm-v3.22.1-linux-amd64.tar.gz -o helm.tar.gz
+          echo '06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0  bin/k3d' | sha256sum -c -
+          echo '896cf63684a42a723d61c980369d6e588330927deb13676ca0d85006dd6da0ea  helm.tar.gz' | sha256sum -c -
+          tar -xzf helm.tar.gz linux-amd64/helm
+          mv linux-amd64/helm bin/
+          chmod +x bin/k3d
+          echo "$PWD/bin" >> "$GITHUB_PATH"
+          kubectl version --client
+      - name: Criar o cluster sem Ingress e aguardar as métricas
+        run: |
+          k3d version
+          helm version --short
+          k3d cluster create guess-entrega --servers 1 --agents 0 \
+            --image rancher/k3s:v1.35.5-k3s1 \
+            --api-port 127.0.0.1:16550 \
+            --k3s-arg '--disable=traefik@server:0'
+          kubectl config use-context k3d-guess-entrega
+          kubectl -n kube-system wait --for=create deployment/metrics-server --timeout=2m
+          kubectl -n kube-system rollout status deployment/metrics-server --timeout=5m
+          kubectl wait --for=condition=Available apiservice/v1beta1.metrics.k8s.io --timeout=3m
+      - name: Instalar o Chart diretamente do Docker Hub e rodar o teste de partida
+        run: |
+          helm lint ./k8s/guess-game
+          helm upgrade --install jogo ./k8s/guess-game -n jogo --create-namespace --wait --timeout 8m
+          helm test jogo -n jogo --logs
+          kubectl -n jogo get deploy,sts,svc,pvc,hpa
+          kubectl -n jogo get pods -o custom-columns='POD:.metadata.name,IMAGENS:.spec.containers[*].image'
+      - name: Verificar o acesso pelo frontend e a persistência do mesmo ID
+        run: |
+          kubectl -n jogo port-forward service/jogo-frontend 18081:80 > "$RUNNER_TEMP/porta.log" 2>&1 &
+          api=http://127.0.0.1:18081/api
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 "$api/health" | jq -e '.status == "ok"'
+          jogo=$(curl -fsS --json '{"password":"nuvem"}' "$api/create" | jq -er '.game_id | select(length == 8)')
+          echo "Partida $jogo criada pelo frontend"
+          curl -fsS --json '{"guess":"sol"}' "$api/guess/$jogo" | jq -e '.result == "Incorrect. Guess is too short"'
+          curl -fsS --json '{"guess":"nuvem"}' "$api/guess/$jogo" | jq -e '.result == "Correct"'
+          uid() { kubectl -n jogo get "$1" -o jsonpath='{.metadata.uid}'; }
+          pod=$(uid pod/jogo-postgres-0)
+          volume=$(uid pvc/jogo-postgres-data)
+          kubectl -n jogo rollout restart statefulset/jogo-postgres
+          kubectl -n jogo rollout status statefulset/jogo-postgres --timeout=3m
+          test "$pod" != "$(uid pod/jogo-postgres-0)"
+          test "$volume" = "$(uid pvc/jogo-postgres-data)"
+          echo "Pod substituído. PVC mantido: $volume"
+          kubectl -n jogo wait --for=condition=Ready pod -l app.kubernetes.io/component=backend --timeout=2m
+          curl -fsS --retry 12 --retry-all-errors --retry-delay 3 --json '{"guess":"nuvem"}' "$api/guess/$jogo" | jq -e '.result == "Correct"'
+      - name: Testar a interface com o Cypress do projeto
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx --no-install cypress run --config baseUrl=http://127.0.0.1:18081 --spec cypress/e2e/fulltest.cy.ts
+      - name: Medir a escala do backend durante consultas de saúde
+        run: |
+          kubectl -n jogo get hpa jogo-backend
+          python3 k8s/testes/carga.py &
+          carga=$!
+          pico=0
+          while kill -0 "$carga" 2>/dev/null; do
+            kubectl -n jogo get hpa jogo-backend
+            prontas=$(kubectl -n jogo get deploy jogo-backend -o jsonpath='{.status.readyReplicas}')
+            if (( prontas > pico )); then pico=$prontas; fi
+            sleep 15
+          done
+          wait "$carga"
+          echo "Máximo de réplicas prontas observado: $pico"
+          test "$pico" -gt 2
+          for i in {1..20}; do
+            kubectl -n jogo get hpa jogo-backend
+            if [ "$(kubectl -n jogo get deploy jogo-backend -o jsonpath='{.status.readyReplicas}')" = 2 ]; then exit 0; fi
+            sleep 12
+          done
+          exit 1
+      - if: failure()
+        run: |
+          kubectl -n jogo get pods,pvc,hpa
+          kubectl -n jogo get events --sort-by=.metadata.creationTimestamp | tail -35
